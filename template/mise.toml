@@ -5,8 +5,6 @@
 "pypi:aclogin" = "0.2.1"
 # online-judge-tools 12.0.0. The latest on PyPI, 11.5.1, does not work with Python 3.12 or later
 "pypi:git+https://github.com/online-judge-tools/oj.git" = "d90b0a2bd87ae72cf89951b80c8fa4bd834afd0a"
-# Installs the two pypi tools. Remove it if you already have uv
-uv = "latest"
 
 [env]
 CPG_CONFIG_HOME = "{{config_root}}/.cpg"
@@ -14,6 +12,8 @@ CPG_CONFIG_HOME = "{{config_root}}/.cpg"
 [bootstrap.packages]
 "brew:gcc@15" = "latest"
 "brew:gnu-time" = "latest" # oj measures memory with it
+# Installs the two pypi tools. As a mise tool, it would hide a uv from Homebrew in other folders
+"brew:uv" = "latest"
 
 # clang++ for the san profile, and clangd
 [bootstrap.macos]

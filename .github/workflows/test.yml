@@ -19,8 +19,10 @@ jobs:
           submodules: true
           persist-credentials: false
       - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
-      - name: Install GCC 15
-        run: mise bootstrap packages apply --yes
+        with:
+          install: false
+      - name: Install the tools
+        run: mise bootstrap --yes
       - run: mise run lint
       # Test the archive that mise installs, not only the files in the repository
       - name: Test the release archive

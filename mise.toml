@@ -3,11 +3,11 @@
 "github:sevenc-nanashi/competitive-programming-cli" = "0.1.0"                                        # cpg
 "pypi:git+https://github.com/online-judge-tools/oj.git" = "d90b0a2bd87ae72cf89951b80c8fa4bd834afd0a"
 shellcheck = "0.11"
-uv = "latest"
 
 [bootstrap.packages]
 "brew:gcc@15" = "latest"
 "brew:gnu-time" = "latest"
+"brew:uv" = "latest"       # Installs oj
 
 [bootstrap.macos]
 command_line_tools = true

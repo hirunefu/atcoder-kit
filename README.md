@@ -19,20 +19,21 @@ You need an Apple Silicon Mac and mise.
 
    ```sh
    mkdir ~/atcoder && cd ~/atcoder
-   mise exec github:hirunefu/atcoder-kit@0.1.0 -- ac init
+   mise exec github:hirunefu/atcoder-kit@0.1.1 -- ac init
    ```
 
    `ac init` never overwrites a file. If the folder already has a `mise.toml`, copy what you need from
    [`template/mise.toml`](template/mise.toml).
 
-2. Install the tools: `ac`, cpg, oj, aclogin, GCC 15 and the Xcode Command Line Tools.
+2. Install the tools: `ac`, cpg, oj, aclogin, uv, GCC 15 and the Xcode Command Line Tools. Some of them
+   go to `/opt/homebrew/bin`, so add that to your `PATH` first if you have never used Homebrew.
 
    ```sh
    mise trust && mise bootstrap
    ```
 
-   If you do not want mise to install Homebrew packages, run `mise install` instead and install
-   `gcc@15` and `gnu-time` yourself.
+   If you do not want mise to install Homebrew packages, install `gcc@15`, `gnu-time` and `uv` yourself,
+   and then run `mise install` instead.
 
 3. Check that `ac version` prints a version number. macOS has another command called `ac`
    (`/usr/sbin/ac`), and it runs instead unless mise is
@@ -159,7 +160,7 @@ To use other compilers, set `AC_GXX` and `AC_CLANGXX`.
 
 To update the kit, run `mise upgrade --bump github:hirunefu/atcoder-kit`. Your copies of the template do
 not change. By default, mise ignores releases that are less than 24 hours old. To install one of those,
-name the version, as in `mise use github:hirunefu/atcoder-kit@0.1.0`.
+name the version, as in `mise use github:hirunefu/atcoder-kit@0.1.1`.
 
 ## Differences from the judge
 
