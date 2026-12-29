@@ -1,0 +1,8 @@
+# clangd uses this when Zed formats on save (format_on_save in .zed/settings.json)
+BasedOnStyle: LLVM
+ColumnLimit: 100
+# Keep bits/stdc++.h before atcoder/all
+SortIncludes: Never
+# Keep a short if (without else) and a short loop on one line
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true

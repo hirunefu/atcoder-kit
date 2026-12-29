@@ -1,0 +1,21 @@
+// Project settings for AtCoder. Zed reads them only after you trust this folder.
+{
+  // AtCoder bans AI code completion, among other uses of generative AI, during ABC, ARC and AGC.
+  // This turns off all AI features of Zed, in other windows too, while this folder is open.
+  "disable_ai": true,
+  // Format with clangd on save. The style is in .clang-format
+  "languages": {
+    "C++": {
+      "format_on_save": "on"
+    }
+  },
+  "lsp": {
+    "clangd": {
+      "binary": {
+        "path": "/usr/bin/clangd",
+        // Ask g++-15 where GCC's standard library is (see .clangd)
+        "arguments": ["--query-driver=/opt/homebrew/bin/g++-15", "--header-insertion=never"]
+      }
+    }
+  }
+}

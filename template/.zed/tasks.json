@@ -1,0 +1,34 @@
+// Tasks for AtCoder. Choose one with "task: spawn" in the command palette.
+// Each runs `ac` on the open file (ZED_FILE), through mise so that it does not depend on PATH.
+[
+  {
+    "label": "AtCoder: test",
+    "command": "mise -C \"$ZED_WORKTREE_ROOT\" exec -- ac test \"$ZED_FILE\"",
+    "save": "current"
+  },
+  {
+    "label": "AtCoder: test (-O2, close to the judge)",
+    "command": "mise -C \"$ZED_WORKTREE_ROOT\" exec -- ac test -p fast \"$ZED_FILE\"",
+    "save": "current"
+  },
+  {
+    "label": "AtCoder: test (sanitizers)",
+    "command": "mise -C \"$ZED_WORKTREE_ROOT\" exec -- ac test -p san \"$ZED_FILE\"",
+    "save": "current"
+  },
+  {
+    "label": "AtCoder: random test",
+    "command": "mise -C \"$ZED_WORKTREE_ROOT\" exec -- ac stress \"$ZED_FILE\"",
+    "save": "current"
+  },
+  {
+    "label": "AtCoder: interactive",
+    "command": "mise -C \"$ZED_WORKTREE_ROOT\" exec -- ac interactive \"$ZED_FILE\"",
+    "save": "current"
+  },
+  {
+    "label": "AtCoder: submit",
+    "command": "mise -C \"$ZED_WORKTREE_ROOT\" exec -- ac submit \"$ZED_FILE\"",
+    "save": "current"
+  }
+]

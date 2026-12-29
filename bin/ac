@@ -1,0 +1,308 @@
+#!/usr/bin/env bash
+# Helper command for AtCoder in C++: build, test, random test, interactive and submit.
+# See `ac help` for usage. Keep it working with the bash 3.2 that ships with macOS.
+set -euo pipefail
+
+# The kit itself: headers, libraries and the project template. Resolved to a physical path so that
+# the link in the project does not depend on symlinks such as mise's "latest".
+KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+VERSION="$(cat "${KIT}/VERSION")"
+
+GXX="${AC_GXX:-g++-15}"
+CLANGXX="${AC_CLANGXX:-clang++}"
+
+# The judge's flags for C++23 (GCC 15.2.0) that also make sense locally.
+# ACL is the only third-party library on the include path, because it is the only one we ship.
+COMMON_FLAGS=(
+  -std=gnu++23 -Wall -Wextra
+  -fconstexpr-depth=1024 -fconstexpr-loop-limit=524288 -fconstexpr-ops-limit=2097152
+  -I"${KIT}/lib/ac-library"
+)
+# Headers that exist only locally (debug.hpp and cpp-dump). Used by the profiles that define LOCAL.
+LOCAL_INCLUDES=(-I"${KIT}/include" -I"${KIT}/lib/cpp-dump")
+
+usage() {
+  cat <<'EOF'
+Usage: ac <command> [arguments]
+
+  init [dir]                     Write the project files into a folder (default: the current one).
+                                 Files that already exist are kept
+  new <contest ID or URL>        Create the contest folder and download the samples (cpg prepare)
+  login                          Paste REVEL_SESSION from your browser to log in cpg and oj
+  test [-p profile] <file> [-- oj test arguments]
+                                 Build and check the samples with oj test
+  run [-p profile] <file>        Build and run, reading standard input
+  stress <file> [count]          Random test with gen.py and naive.cpp (cpg)
+  interactive <file>             Test an interactive problem with judge.py (cpg)
+  submit <file>                  Check that the code compiles as on the judge, copy it to the
+                                 clipboard and open the submission page
+  build [-p profile] [-o output] <file>
+                                 Build only, and print the path of the executable
+  version                        Print the version of atcoder-kit
+
+Profiles:
+  debug (default)  g++-15 -O0 with _GLIBCXX_DEBUG and LOCAL (enables dump)
+  fast             g++-15 -O2 with ATCODER and ONLINE_JUDGE (close to the judge)
+  san              clang++ with AddressSanitizer, UndefinedBehaviorSanitizer and LOCAL
+EOF
+}
+
+die() { printf 'ac: %s\n' "$*" >&2; exit 1; }
+note() { printf 'ac: %s\n' "$*" >&2; }
+
+# Point <project>/.atcoder-kit at this version of the kit. compile_flags.txt goes through the link,
+# so clangd finds the headers wherever mise installed the kit.
+link_kit() {
+  local link="$1/.atcoder-kit"
+  if [ -e "$link" ] && [ ! -L "$link" ]; then
+    die "${link} is not a symbolic link; move it away"
+  fi
+  [ "$(readlink "$link" || true)" = "$KIT" ] || ln -sfn "$KIT" "$link"
+}
+
+# Find the project (the folder with .cpg/config.toml) at or above a folder, and make cpg use it
+use_project() {
+  local start dir
+  start="$(cd "$1" && pwd)"
+  dir="$start"
+  while [ ! -f "${dir}/.cpg/config.toml" ]; do
+    [ "$dir" != / ] || die "no project at or above ${start} (create one with: ac init)"
+    dir="$(dirname "$dir")"
+  done
+  PROJECT="$dir"
+  export CPG_CONFIG_HOME="${PROJECT}/.cpg"
+  link_kit "$PROJECT"
+}
+
+# Set CXX and FLAGS for a profile
+set_profile() {
+  case "$1" in
+    debug)
+      CXX="$GXX"
+      FLAGS=("${COMMON_FLAGS[@]}" "${LOCAL_INCLUDES[@]}" -O0 -g -DLOCAL -D_GLIBCXX_DEBUG -D_GLIBCXX_DEBUG_PEDANTIC)
+      USE_PCH=1 ;;
+    fast)
+      CXX="$GXX"
+      FLAGS=("${COMMON_FLAGS[@]}" -O2 -DATCODER -DONLINE_JUDGE)
+      USE_PCH=1 ;;
+    san)
+      CXX="$CLANGXX"
+      # libc++ has no bits/stdc++.h, so use the one in include/clang
+      FLAGS=(-std=gnu++23 -Wall -Wextra -O1 -g
+        "-fsanitize=address,undefined" -fno-sanitize-recover=all -fno-omit-frame-pointer
+        -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG -DLOCAL
+        -I"${KIT}/include/clang" -I"${KIT}/lib/ac-library" "${LOCAL_INCLUDES[@]}")
+      USE_PCH=0 ;;
+    *) die "unknown profile: $1 (use debug, fast or san)" ;;
+  esac
+  command -v "$CXX" >/dev/null || die "${CXX} not found (install the compilers with: mise bootstrap)"
+}
+
+# Keep a precompiled bits/stdc++.h for each profile. GCC looks into a folder called
+# bits/stdc++.h.gch and picks the file whose flags match.
+PCH_DIR="${XDG_CACHE_HOME:-${HOME}/.cache}/atcoder-kit/pch"
+ensure_pch() {
+  local profile="$1" key gch_dir gch header
+  key="$(printf '%s\n' "$CXX" "$("$CXX" -dumpfullversion)" "${FLAGS[@]}" | shasum | cut -c1-12)"
+  gch_dir="${PCH_DIR}/bits/stdc++.h.gch"
+  gch="${gch_dir}/${profile}-${key}.gch"
+  [ -f "$gch" ] && return 0
+  mkdir -p "$gch_dir"
+  rm -f "${gch_dir}/${profile}-"*.gch
+  header="$(printf '#include <bits/stdc++.h>\n' | "$CXX" -std=gnu++23 -x c++ -E -H - 2>&1 >/dev/null | sed -n '1s/^\. //p')"
+  [ -f "$header" ] || die "bits/stdc++.h not found (${CXX})"
+  note "precompiling bits/stdc++.h for ${profile} (first time only)"
+  "$CXX" "${FLAGS[@]}" -x c++-header "$header" -o "${gch}.tmp.$$"
+  mv -f "${gch}.tmp.$$" "$gch"
+}
+
+# build <profile> <source> [output]. Sets BIN to the path of the executable
+build() {
+  local profile="$1" src="$2" out="${3:-}" dir stem
+  [ -f "$src" ] || die "no such file: $src"
+  dir="$(cd "$(dirname "$src")" && pwd)"
+  stem="$(basename "${src%.*}")"
+  set_profile "$profile"
+  if [ -z "$out" ]; then
+    mkdir -p "${dir}/.build"
+    out="${dir}/.build/${stem}-${profile}"
+  fi
+  if [ "$USE_PCH" = 1 ]; then
+    ensure_pch "$profile"
+    FLAGS=(-I"$PCH_DIR" "${FLAGS[@]}")
+  fi
+  "$CXX" "${FLAGS[@]}" -o "$out" "$src"
+  BIN="$out"
+}
+
+# Take -p and -o out of the arguments. SRC is the file, and REST is what follows it
+parse_opts() {
+  PROFILE=debug OUT="" SRC="" REST=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -p|--profile) [ $# -ge 2 ] || die "$1 needs a profile"; PROFILE="$2"; shift 2 ;;
+      -o|--output) [ $# -ge 2 ] || die "$1 needs a path"; OUT="$2"; shift 2 ;;
+      --) shift; break ;;
+      *) [ -z "$SRC" ] || die "unexpected argument: $1"; SRC="$1"; shift ;;
+    esac
+  done
+  [ -n "$SRC" ] || die "specify a source file"
+  [ $# -eq 0 ] || REST=("$@")
+}
+
+# Folder of a source file. Dies here, with a clear message, when the file does not exist
+source_dir() {
+  [ -n "${1:-}" ] || die "specify a source file"
+  [ -f "$1" ] || die "no such file: $1"
+  cd "$(dirname "$1")" && pwd
+}
+
+# Read a value from the .cpg.toml of a problem folder
+problem_field() {
+  sed -n "s/^${2} = \"\(.*\)\"$/\1/p" "$1/.cpg.toml" | head -n 1
+}
+
+# Copy missing files from the project's skeletons, then stop so that they can be edited
+need_files() {
+  local dir="$1" missing=0 f
+  shift
+  for f in "$@"; do
+    if [ ! -f "${dir}/${f}" ]; then
+      cp "${PROJECT}/.cpg/skeleton/${f}" "${dir}/${f}"
+      note "created ${dir}/${f}; edit it and run the command again"
+      missing=1
+    fi
+  done
+  [ "$missing" = 0 ] || exit 1
+}
+
+cmd_init() {
+  local dir="${1:-.}" rel dst
+  mkdir -p "$dir"
+  dir="$(cd "$dir" && pwd)"
+  while IFS= read -r rel; do
+    dst="${dir}/${rel}"
+    if [ -e "$dst" ]; then
+      printf 'kept     %s\n' "$rel"
+      continue
+    fi
+    mkdir -p "$(dirname "$dst")"
+    if [ "$rel" = mise.toml ]; then
+      sed "s/@VERSION@/${VERSION}/" "${KIT}/template/${rel}" > "$dst"
+    else
+      cp "${KIT}/template/${rel}" "$dst"
+    fi
+    printf 'created  %s\n' "$rel"
+  done < <(cd "${KIT}/template" && find . -type f ! -name LICENSE ! -name .DS_Store | sed 's|^\./||' | LC_ALL=C sort)
+  link_kit "$dir"
+  printf '\nNext, in %s:\n  mise trust && mise bootstrap\n' "$dir"
+}
+
+cmd_new() {
+  local target="${1:-}" url
+  [ -n "$target" ] || die "specify a contest ID (such as abc400) or a URL"
+  case "$target" in
+    http*) url="$target" ;;
+    *) url="https://atcoder.jp/contests/${target}" ;;
+  esac
+  use_project .
+  # .cpg/config.toml has root = ".", so run cpg at the top of the project
+  (cd "$PROJECT" && cpg prepare "$url")
+}
+
+# AtCoder's login page is behind Cloudflare Turnstile, so a command cannot log in.
+# Copy the REVEL_SESSION of a browser session to cpg (used by `ac new`) and to oj instead.
+cmd_login() {
+  local session expires status cookies_dir user
+  printf 'Log in to AtCoder in your browser, then paste the value of the REVEL_SESSION cookie (it is not shown): ' >&2
+  IFS= read -rs session
+  printf '\n' >&2
+  [ -n "$session" ] || die "empty value"
+  LOGIN_TMP="$(mktemp -d)"
+  trap 'rm -rf "$LOGIN_TMP"' EXIT
+  expires=$(( $(date +%s) + 180 * 24 * 60 * 60 ))
+  printf '# Netscape HTTP Cookie File\natcoder.jp\tFALSE\t/\tTRUE\t%s\tREVEL_SESSION\t%s\n' "$expires" "$session" > "${LOGIN_TMP}/cookies.txt"
+
+  # `cpg login` is not used: cpg 0.1.0 looks for #header, which AtCoder's pages no longer have, and
+  # fails with "Page format changed" even for a valid session. /settings redirects to the login page
+  # unless you are logged in, so use it for the check.
+  status="$(curl -sS --max-time 30 -b "${LOGIN_TMP}/cookies.txt" -o "${LOGIN_TMP}/settings.html" -w '%{http_code}' https://atcoder.jp/settings)" \
+    || die "cannot connect to AtCoder"
+  case "$status" in
+    200) ;;
+    302) die "not logged in (wrong REVEL_SESSION, or the session has expired)" ;;
+    *) die "unexpected response from AtCoder (HTTP ${status})" ;;
+  esac
+
+  cookies_dir="$(cpg config --cookies-dir)"
+  mkdir -p "$cookies_dir"
+  chmod 700 "$cookies_dir"
+  install -m 600 "${LOGIN_TMP}/cookies.txt" "${cookies_dir}/atcoder.txt"
+  printf '%s\n' "$session" | aclogin --tools oj
+  user="$(sed -n 's/.*var userScreenName = "\([^"]*\)".*/\1/p' "${LOGIN_TMP}/settings.html" | head -n 1)"
+  printf 'Logged in to AtCoder: %s\n' "${user:-(could not read the user name)}"
+}
+
+cmd_test() {
+  local dir
+  parse_opts "$@"
+  dir="$(source_dir "$SRC")"
+  use_project "$dir"
+  [ -d "${dir}/test" ] || die "${dir}/test not found (download the samples with: ac new)"
+  build "$PROFILE" "$SRC"
+  oj test -c "$BIN" -d "${dir}/test" ${REST[@]+"${REST[@]}"}
+}
+
+cmd_stress() {
+  local dir main_bin naive_bin count="${2:-100}"
+  dir="$(source_dir "${1:-}")"
+  use_project "$dir"
+  need_files "$dir" gen.py naive.cpp
+  build debug "$1"; main_bin="$BIN"
+  build debug "${dir}/naive.cpp"; naive_bin="$BIN"
+  rm -rf "${dir}/random"
+  cpg generate -d "${dir}/random" -c "$count" -j 8 "${dir}/gen.py"
+  cpg generate -d "${dir}/random" --answer -j 8 "$naive_bin"
+  cpg test -d "${dir}/random" --fast-fail -j 8 "$main_bin"
+}
+
+cmd_interactive() {
+  local dir
+  dir="$(source_dir "${1:-}")"
+  use_project "$dir"
+  need_files "$dir" judge.py
+  build debug "$1"
+  cpg test --interactive --judge "${dir}/judge.py" -d "${dir}/test" "$BIN"
+}
+
+cmd_submit() {
+  local dir contest task
+  dir="$(source_dir "${1:-}")"
+  [ -f "${dir}/.cpg.toml" ] || die "${dir}/.cpg.toml not found (use a problem folder made by: ac new)"
+  contest="$(problem_field "$dir" contest_id)"
+  task="$(problem_field "$dir" id)"
+  [ -n "$contest" ] && [ -n "$task" ] || die "no contest or problem ID in ${dir}/.cpg.toml"
+  # Compile as the judge does, to catch code that needs something local (LOCAL, dump, debug.hpp)
+  build fast "$1"
+  pbcopy < "$1"
+  open "https://atcoder.jp/contests/${contest}/submit?taskScreenName=${task}"
+  note "copied $(basename "$1") and opened the submission page of ${task}; choose \"C++23 (GCC 15.2.0)\""
+}
+
+cmd="${1:-help}"
+[ $# -eq 0 ] || shift
+
+case "$cmd" in
+  init) cmd_init "$@" ;;
+  new) cmd_new "$@" ;;
+  login) cmd_login ;;
+  test) cmd_test "$@" ;;
+  run) parse_opts "$@"; build "$PROFILE" "$SRC"; exec "$BIN" ;;
+  stress) cmd_stress "$@" ;;
+  interactive) cmd_interactive "$@" ;;
+  submit) cmd_submit "$@" ;;
+  build) parse_opts "$@"; build "$PROFILE" "$SRC" "$OUT"; printf '%s\n' "$BIN" ;;
+  version|--version) printf '%s\n' "$VERSION" ;;
+  help|-h|--help) usage ;;
+  *) usage >&2; exit 1 ;;
+esac

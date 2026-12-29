@@ -1,0 +1,24 @@
+# Settings for clangd, the C++ language server. Include paths and macros are in compile_flags.txt.
+# With g++-15 as the compiler, --query-driver in .zed/settings.json lets clangd ask it where
+# GCC's standard library is, including bits/stdc++.h.
+CompileFlags:
+  Compiler: /opt/homebrew/bin/g++-15
+# debug.hpp is needed only when dump is used, so do not report it as "not used directly"
+Diagnostics:
+  Includes:
+    IgnoreHeader: debug\.hpp
+  ClangTidy:
+    # A single entry in Add turns off clangd's default checks, so list them too
+    Add:
+      # Multiplying ints and storing the result in a long long: the multiplication overflows first
+      - bugprone-implicit-widening-of-multiplication-result
+      # clangd's defaults
+      - bugprone-integer-division
+      - bugprone-sizeof-expression
+      - bugprone-suspicious-missing-comma
+      - bugprone-unused-raii
+      - bugprone-unused-return-value
+      - misc-definitions-in-headers
+      - misc-unused-alias-decls
+      - misc-unused-using-decls
+      - readability-misleading-indentation

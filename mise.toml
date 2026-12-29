@@ -1,0 +1,25 @@
+# Tools and tasks for working on atcoder-kit itself. The file for users is template/mise.toml.
+[tools]
+"github:sevenc-nanashi/competitive-programming-cli" = "0.1.0"                                        # cpg
+"pypi:git+https://github.com/online-judge-tools/oj.git" = "d90b0a2bd87ae72cf89951b80c8fa4bd834afd0a"
+shellcheck = "0.11"
+uv = "latest"
+
+[bootstrap.packages]
+"brew:gcc@15" = "latest"
+"brew:gnu-time" = "latest"
+
+[bootstrap.macos]
+command_line_tools = true
+
+[tasks.lint]
+description = "Check the shell scripts"
+run = "shellcheck bin/ac scripts/package.sh tests/run.sh"
+
+[tasks.test]
+description = "Test bin/ac"
+run = "tests/run.sh"
+
+[tasks.package]
+description = "Make the release archive in dist/"
+run = "scripts/package.sh"

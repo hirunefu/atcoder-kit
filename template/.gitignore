@@ -1,0 +1,8 @@
+# Link to the installed atcoder-kit. `ac` creates and updates it
+.atcoder-kit
+# Executables and clangd's index
+.build/
+.cache/
+# Random tests made by `ac stress`
+random/
+.DS_Store

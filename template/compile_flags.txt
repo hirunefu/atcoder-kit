@@ -1,0 +1,8 @@
+-xc++
+-std=gnu++23
+-Wall
+-Wextra
+-DLOCAL
+-I.atcoder-kit/lib/ac-library
+-I.atcoder-kit/include
+-I.atcoder-kit/lib/cpp-dump

@@ -1,0 +1,29 @@
+# Settings for cpg. bin/ac and mise.toml point CPG_CONFIG_HOME at this folder.
+# `ac new` runs cpg at the top of the project, so problem folders go to
+# atcoder/contests/<contest>/<problem, such as a_abc400_a>/.
+root = "."
+alphabetic = true
+
+[clipboard]
+kind = "command"
+command = "pbcopy"
+
+# For the random test generator (gen.py) and the interactive judge (judge.py)
+[language.python]
+extensions = ["py"]
+run = "python3 {input}"
+
+# For using cpg directly, as in `cpg test main.cpp`. `ac test` does not need it
+[language.cpp]
+extensions = ["cpp"]
+compile = "ac build -o {binary} {input}"
+run = "{binary}"
+
+[language.cpp.profile.fast]
+compile = "ac build -p fast -o {binary} {input}"
+
+[language.cpp.profile.san]
+compile = "ac build -p san -o {binary} {input}"
+
+[language.cpp.submit]
+atcoder = "6017" # C++23 (GCC 15.2.0)

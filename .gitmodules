@@ -1,0 +1,6 @@
+[submodule "lib/ac-library"]
+	path = lib/ac-library
+	url = https://github.com/atcoder/ac-library
+[submodule "lib/cpp-dump"]
+	path = lib/cpp-dump
+	url = https://github.com/sassan-dev/cpp-dump

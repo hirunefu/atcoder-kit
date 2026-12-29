@@ -1,0 +1,29 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+      - name: Install GCC 15
+        run: mise bootstrap packages apply --yes
+      - run: mise run lint
+      # Test the archive that mise installs, not only the files in the repository
+      - name: Test the release archive
+        run: |
+          tar -xzf "$(scripts/package.sh)" -C "$RUNNER_TEMP"
+          tests/run.sh "$RUNNER_TEMP/atcoder-kit-$(cat VERSION)/bin/ac"
