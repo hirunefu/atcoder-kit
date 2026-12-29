@@ -13,8 +13,11 @@ uv = "latest"
 command_line_tools = true
 
 [tasks.lint]
-description = "Check the shell scripts"
-run = "shellcheck bin/ac scripts/package.sh tests/run.sh"
+description = "Check the shell scripts, and that README.md names the current version"
+run = [
+  "shellcheck bin/ac scripts/package.sh tests/run.sh",
+  'test "$(grep -oE "atcoder-kit@[0-9.]+[0-9]" README.md | sort -u)" = "atcoder-kit@$(cat VERSION)"',
+]
 
 [tasks.test]
 description = "Test bin/ac"

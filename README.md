@@ -19,7 +19,7 @@ You need an Apple Silicon Mac and mise.
 
    ```sh
    mkdir ~/atcoder && cd ~/atcoder
-   mise exec github:hirunefu/atcoder-kit -- ac init
+   mise exec github:hirunefu/atcoder-kit@0.1.0 -- ac init
    ```
 
    `ac init` never overwrites a file. If the folder already has a `mise.toml`, copy what you need from
@@ -158,7 +158,8 @@ before the contest and link to that instead.
 To use other compilers, set `AC_GXX` and `AC_CLANGXX`.
 
 To update the kit, run `mise upgrade --bump github:hirunefu/atcoder-kit`. Your copies of the template do
-not change.
+not change. By default, mise ignores releases that are less than 24 hours old. To install one of those,
+name the version, as in `mise use github:hirunefu/atcoder-kit@0.1.0`.
 
 ## Differences from the judge
 
@@ -177,7 +178,7 @@ mise run lint
 mise run test
 ```
 
-To release, change `VERSION`, commit, and push a tag such as `v0.1.0`. The release workflow runs the tests
+To release, change `VERSION` and the version in this file, commit, and push a tag such as `v0.1.0`. The release workflow runs the tests
 and publishes the archive that mise installs.
 
 ## License
